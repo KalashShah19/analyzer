@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Budget Goals & Tracking</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css?v=3">
+    <style>
+        .budget-grid {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 20px;
+        }
+        @media (max-width: 768px) {
+            .budget-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        .budget-card {
+            background: var(--bg-card);
+            border: 1px solid var(--bg-card-border);
+            border-radius: var(--radius);
+            padding: 24px;
+        }
+        .budget-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 15px;
+        }
+        .budget-row input {
+            background: rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: #fff;
+            padding: 8px 12px;
+            border-radius: 6px;
+            width: 100px;
+            text-align: right;
+            font-family: var(--font);
+        }
+        .progress-container {
+            width: 100%;
+            background: rgba(255,255,255,0.05);
+            border-radius: 10px;
+            height: 12px;
+            margin-top: 8px;
+            overflow: hidden;
+            position: relative;
+        }
+        .progress-bar {
+            height: 100%;
+            border-radius: 10px;
+            transition: width 0.5s ease;
+        }
+        .progress-text {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: 5px;
+        }
+        .budget-item {
+            margin-bottom: 24px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+        .budget-item:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+        .overall-limit {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--accent-1);
+            margin-bottom: 20px;
+        }
+        .limit-input-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .limit-input-group input {
+            background: rgba(0,0,0,0.3);
+            border: 1px solid var(--accent-1);
+            color: #fff;
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 16px;
+            width: 120px;
+        }
+        .total-warning {
+            color: var(--red);
+            font-size: 13px;
+            margin-top: 10px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="app">
+        <!-- Top Navigation -->
+        <nav class="top-nav">
+            <a href="index.html" class="nav-brand">
+                <span>⚡ Finance Analyzer</span>
+            </a>
+            <div class="nav-links">
+                <a href="index.html" class="nav-link"><span class="nav-icon">📊</span><span class="nav-text">Analyzer</span></a>
+                <a href="cat.html" class="nav-link"><span class="nav-icon">🏷️</span><span class="nav-text">Categories</span></a>
+                <a href="reports.html" class="nav-link"><span class="nav-icon">📈</span><span class="nav-text">Reports</span></a>
+                <a href="budget.html" class="nav-link active"><span class="nav-icon">💰</span><span class="nav-text">Budgets</span></a>
+                <a href="exp.html" class="nav-link"><span class="nav-icon">➕</span><span class="nav-text">Add</span></a>
+            </div>
+        </nav>
+
+        <header class="header" style="padding-bottom: 20px;">
+            <h1>Budget Goals & Tracking</h1>
+            <p class="subtitle">Set limits and track your monthly spending</p>
+        </header>
+
+        <div class="filter-bar card" style="justify-content: center;">
+            <label for="monthSelect">Select Month:</label>
+            <input type="month" id="monthSelect" onchange="renderBudgets()">
+        </div>
+
+        <div class="budget-grid">
+            <!-- Budget Configuration -->
+            <div class="budget-card">
+                <h3>⚙️ Set Budgets</h3>
+                <p style="font-size:13px; color:var(--text-muted); margin-bottom: 20px;">
+                    Set your max overall limit and distribute it among categories. Unbudgeted categories fall under "Others/Extras".
+                </p>
+                
+                <div class="limit-input-group">
+                    <label>Overall Max Limit (₹):</label>
+                    <input type="number" id="overallLimit" value="17000" oninput="validateBudgets()">
+                </div>
+                
+                <div id="categoryBudgetInputs">
+                    <!-- Populated via JS -->
+                </div>
+
+                <div id="budgetWarning" class="total-warning">
+                    ⚠️ Total category budgets exceed the overall limit!
+                </div>
+
+                <div style="margin-top: 20px; display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 14px;">Total Set: <strong id="totalSetBudget" style="color: var(--green);">₹0</strong></span>
+                    <button class="btn-primary" style="padding: 10px 20px; font-size:14px;" onclick="saveBudgets()">Save Budgets</button>
+                </div>
+            </div>
+
+            <!-- Tracking Dashboard -->
+            <div class="budget-card">
+                <h3>📊 Monthly Progress (<span id="currentMonthLabel"></span>)</h3>
+                <div style="margin-top: 20px;" id="budgetProgressContainer">
+                    <!-- Populated via JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="toast" id="toast"></div>
+
+    <script src="js/budget.js"></script>
+</body>
+</html>

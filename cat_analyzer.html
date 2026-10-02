@@ -10,13 +10,28 @@
     th { background: #f0f0f0; }
 </style>
 </head>
-<body>
+<body style="padding: 20px; font-family: sans-serif;">
+
+<div style="background: #111128; color: #fff; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; border-radius: 8px; margin-bottom: 20px;">
+    <span>⚡ <strong>Tip:</strong> The upgraded <a href="index.html" style="color: #667eea; text-decoration: underline;">Personal Finance Analyzer</a> and <a href="cat.html" style="color: #4ecb71; text-decoration: underline;">Category Manager</a> now auto-sync with memory!</span>
+    <div>
+        <a href="index.html" style="color: #667eea; margin-right: 15px; text-decoration: none;">📊 Analyzer</a>
+        <a href="cat.html" style="color: #4ecb71; margin-right: 15px; text-decoration: none;">🏷️ Categories</a>
+        <a href="exp.html" style="color: #feca57; text-decoration: none;">➕ Add</a>
+    </div>
+</div>
 
 <textarea id="inputData" rows="10" cols="50" placeholder="Enter your expenses here..."></textarea><br>
 <button onclick="analyzeData()">Analyze</button>
 <div id="output"></div>
 
 <script>
+window.addEventListener('DOMContentLoaded', () => {
+    const saved = localStorage.getItem('analyzer_expenses_data');
+    if (saved && saved.trim()) {
+        document.getElementById('inputData').value = saved;
+    }
+});
 function analyzeData() {
     const inputText = document.getElementById("inputData").value.trim();
     if (!inputText) {

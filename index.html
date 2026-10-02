@@ -4,25 +4,201 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Analyzer</title>
-    <link rel="stylesheet" href="css/styles.css">
+    <title>Personal Finance Analyzer</title>
+    <meta name="description"
+        content="Analyze your personal expenses with auto-categorization, interactive charts, and detailed statistics.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css?v=3">
 </head>
 
 <body>
-    <div class="container">
-        <h1>Personal Finance Analyzer</h1>
+    <div class="app">
 
-        <textarea id="inputData" placeholder="Paste your expenses data here" rows="10"></textarea>
+        <!-- Top Navigation -->
+        <nav class="top-nav">
+            <a href="index.html" class="nav-brand">
+                <span>⚡ Finance Analyzer</span>
+            </a>
+            <div class="nav-links">
+                <a href="index.html" class="nav-link active"><span class="nav-icon">📊</span><span class="nav-text">Analyzer</span></a>
+                <a href="cat.html" class="nav-link"><span class="nav-icon">🏷️</span><span class="nav-text">Categories</span></a>
+                <a href="reports.html" class="nav-link"><span class="nav-icon">📈</span><span class="nav-text">Reports</span></a>
+                <a href="budget.html" class="nav-link"><span class="nav-icon">💰</span><span class="nav-text">Budgets</span></a>
+                <a href="exp.html" class="nav-link"><span class="nav-icon">➕</span><span class="nav-text">Add</span></a>
+            </div>
+        </nav>
 
-        <button onclick="analyzeData()">Analyze</button>
+        <!-- Header -->
+        <header class="header">
+            <h1>Personal Finance Analyzer</h1>
+            <p class="subtitle">Paste your expenses · Auto-categorize · Get insights</p>
+        </header>
 
-        <div id="statistics">
-            <h2>Statistics</h2>
-            <div id="output"></div>
+        <!-- Input Section -->
+        <section class="input-section">
+            <div class="card">
+                <textarea id="inputData" rows="8" placeholder="Paste your expenses here, one per line...
+
+Format:  amount - label (dd/mm/yy)
+    or:  amount - label, category (dd/mm/yy)
+
+Examples:
+200 - pizza (21/02/25)
+150 - petrol, Fuel (22/02/25)
+500 - turf (23/02/25)"></textarea>
+
+                <div class="input-hint">
+                    <span>💡 Categories are auto-detected from keywords. Unrecognized items will ask you to pick.</span>
+                    <span class="shortcut">Ctrl + Enter</span>
+                </div>
+
+                <div class="input-actions">
+                    <button class="btn-primary" onclick="startAnalysis()">⚡ Analyze Expenses</button>
+                    <button class="btn-secondary" onclick="loadSample()">📋 Load Sample</button>
+                </div>
+
+                <div class="storage-indicator" id="storageIndicator"></div>
+            </div>
+        </section>
+
+        <!-- Category Selection Modal -->
+        <div class="modal-overlay" id="categoryModal">
+            <div class="modal">
+                <div class="modal-header">
+                    <h2>🏷️ Categorize Expense</h2>
+                    <span class="modal-progress" id="modalProgress"></span>
+                </div>
+                <div class="modal-body">
+                    <div class="expense-preview" id="expensePreview"></div>
+                    <p class="modal-instruction">Select a category:</p>
+                    <div class="category-grid" id="categoryGrid"></div>
+                </div>
+            </div>
         </div>
+
+        <!-- Results Section -->
+        <section class="results-section" id="resultsSection" style="display: none;">
+
+            <!-- Date Range Filter -->
+            <div class="filter-bar card">
+                <span class="filter-icon">📅</span>
+                <label for="dateFrom">From</label>
+                <input type="date" id="dateFrom">
+                <label for="dateTo">To</label>
+                <input type="date" id="dateTo">
+                <button class="filter-btn filter-btn-apply" onclick="applyFilter()">Apply</button>
+                <button class="filter-btn filter-btn-clear" onclick="clearFilter()">Clear</button>
+                <span class="filter-info" id="filterInfo" style="display: none;"></span>
+            </div>
+
+            <!-- Overview Cards -->
+            <div class="overview-grid" id="overviewGrid"></div>
+
+            <!-- Top / Largest Summary Widgets -->
+            <div class="charts-grid" style="grid-template-columns: 1fr 1fr; margin-bottom: 22px;">
+                <div class="card chart-card">
+                    <h3>🏆 Top Spending Categories</h3>
+                    <div id="topCategoriesWidget"></div>
+                </div>
+                <div class="card chart-card">
+                    <h3>🔥 Largest Single Expenses</h3>
+                    <div id="largestExpensesWidget"></div>
+                </div>
+            </div>
+
+            <!-- Charts -->
+            <div class="charts-grid">
+                <div class="card chart-card">
+                    <h3>📈 Expense Trend</h3>
+                    <canvas id="trendChart"></canvas>
+                </div>
+                <div class="card chart-card">
+                    <h3>📊 Category Breakdown</h3>
+                    <canvas id="categoryChart"></canvas>
+                </div>
+            </div>
+
+            <!-- All Expenses & Categories Table -->
+            <div class="card table-card" id="allExpensesCard" style="margin-bottom: 24px;">
+                <div class="table-toolbar">
+                    <div class="search-box">
+                        <span class="search-icon">🔍</span>
+                        <input type="text" id="expenseSearchInput" placeholder="Search expenses by label, category, date..." oninput="handleExpenseSearch()">
+                        <button class="search-clear" id="searchClearBtn" onclick="clearExpenseSearch()">✕</button>
+                    </div>
+                    <div class="toolbar-controls">
+                        <select id="expenseCategoryFilter" class="toolbar-select" onchange="handleExpenseFilter()">
+                            <option value="ALL">All Categories</option>
+                        </select>
+                        <span class="toolbar-stat-badge" id="expenseCountBadge">Showing <strong>0</strong> expenses</span>
+                    </div>
+                </div>
+                <div class="table-scroll">
+                    <table class="stats-table" id="allExpensesTable">
+                        <thead>
+                            <tr>
+                                <th style="width: 45px;">#</th>
+                                <th>Date</th>
+                                <th>Description</th>
+                                <th>Amount</th>
+                                <th>Category (Click to change)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="allExpensesTableBody"></tbody>
+                    </table>
+                </div>
+                <div class="pagination-controls" id="expensePagination">
+                    <button class="btn-secondary btn-sm" onclick="prevExpensePage()" id="prevPageBtn">Previous</button>
+                    <span id="pageInfo">Page 1 of 1</span>
+                    <button class="btn-secondary btn-sm" onclick="nextExpensePage()" id="nextPageBtn">Next</button>
+                </div>
+            </div>
+
+            <!-- Statistics Tables -->
+            <div class="tables-section">
+                <div class="card table-card">
+                    <h3>🏷️ Category-wise Statistics</h3>
+                    <div class="table-scroll">
+                        <div id="categoryStats"></div>
+                    </div>
+                </div>
+                <div class="card table-card">
+                    <h3>📅 Monthly Statistics</h3>
+                    <div class="table-scroll">
+                        <div id="monthlyStats"></div>
+                    </div>
+                </div>
+                <div class="card table-card">
+                    <h3>📆 Yearly Statistics</h3>
+                    <div class="table-scroll">
+                        <div id="yearlyStats"></div>
+                    </div>
+                </div>
+                <div class="card table-card">
+                    <h3>🔖 Label-wise Statistics</h3>
+                    <div class="table-scroll">
+                        <div id="labelStats"></div>
+                    </div>
+                </div>
+                <div class="card table-card">
+                    <h3>📈 Monthly Growth</h3>
+                    <div class="table-scroll">
+                        <div id="growthStats"></div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
     </div>
 
-    <script src="js/app.js"></script>
+    <!-- Toast notification -->
+    <div class="toast" id="toast"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="js/app.js?v=3"></script>
 </body>
 
 </html>

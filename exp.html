@@ -1,51 +1,147 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Expenses</title>
-    <link rel="stylesheet" href="css/exp.css">
+    <title>Add Expense · Finance Analyzer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/styles.css?v=3">
+    <style>
+        .add-expense-container {
+            max-width: 500px;
+            margin: 0 auto;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: var(--text-secondary);
+            font-size: 14px;
+            font-weight: 500;
+        }
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 12px 16px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: var(--text-primary);
+            border-radius: var(--radius-sm);
+            font-family: var(--font);
+            font-size: 15px;
+            transition: var(--transition);
+        }
+        .form-group input:focus, .form-group select:focus {
+            outline: none;
+            border-color: var(--accent-1);
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.15);
+        }
+        .form-group select option {
+            background: #111128;
+            color: #fff;
+        }
+        .output-box {
+            margin-top: 24px;
+            padding: 16px;
+            background: rgba(102, 126, 234, 0.1);
+            border: 1px solid var(--accent-1);
+            border-radius: var(--radius-sm);
+            color: var(--accent-1);
+            font-family: 'Courier New', monospace;
+            text-align: center;
+            font-weight: 600;
+            display: none;
+        }
+    </style>
 </head>
 
 <body>
+    <div class="app">
+        <!-- Top Navigation -->
+        <nav class="top-nav">
+            <a href="index.html" class="nav-brand">
+                <span>⚡ Finance Analyzer</span>
+            </a>
+            <div class="nav-links">
+                <a href="index.html" class="nav-link"><span class="nav-icon">📊</span><span class="nav-text">Analyzer</span></a>
+                <a href="cat.html" class="nav-link"><span class="nav-icon">🏷️</span><span class="nav-text">Categories</span></a>
+                <a href="reports.html" class="nav-link"><span class="nav-icon">📈</span><span class="nav-text">Reports</span></a>
+                <a href="budget.html" class="nav-link"><span class="nav-icon">💰</span><span class="nav-text">Budgets</span></a>
+                <a href="exp.html" class="nav-link active"><span class="nav-icon">➕</span><span class="nav-text">Add</span></a>
+            </div>
+        </nav>
 
-    <div class="form-container">
-        <h2>Expense</h2>
+        <header class="header" style="padding-bottom: 20px;">
+            <h1>Add Expense</h1>
+            <p class="subtitle">Quickly log a single expense directly to memory</p>
+        </header>
 
-        <form id="expenses">
+        <div class="add-expense-container">
+            <div class="card">
+                <form id="expenses">
+                    <div class="form-group">
+                        <label for="name">Description</label>
+                        <input type="text" id="name" placeholder="e.g. Pizza" required />
+                    </div>
 
-            <label for="name">Name</label>
-            <input type="text" id="name" required />
+                    <div class="form-group">
+                        <label for="amount">Amount (₹)</label>
+                        <input type="number" id="amount" placeholder="e.g. 250" required />
+                    </div>
 
-            <label for="date">Date</label>
-            <input type="date" id="date" required />
+                    <div class="form-group">
+                        <label for="date">Date</label>
+                        <input type="date" id="date" required />
+                    </div>
 
-            <label for="category">Category</label>
-            <select id="category" required>
-                <option value="">Select a Category</option>
-                <option>Food</option>
-                <option>Shokh</option>
-                <option>Entertainment</option>
-                <option>Gadgets</option>
-                <option>Fuel</option>
-                <option>Bills</option>
-                <option>Shopping</option>
-                <option>Chocolates</option>
-                <option>Travel</option>
-                <option>Miscellaneous</option>
-            </select>
+                    <div class="form-group">
+                        <label for="category">Category</label>
+                        <select id="category" required>
+                            <option value="" disabled selected>Select a Category...</option>
+                            <option>Food</option>
+                            <option>Football</option>
+                            <option>Shokh</option>
+                            <option>Entertainment</option>
+                            <option>Gadgets</option>
+                            <option>Fuel</option>
+                            <option>Bills</option>
+                            <option>Shopping</option>
+                            <option>Chocolates</option>
+                            <option>Travel</option>
+                            <option>Miscellaneous</option>
+                        </select>
+                    </div>
 
-            <label for="amount">Amount</label>
-            <input type="number" id="amount" required />
-
-            <button type="submit">Submit</button>
-        </form>
-
-        <div id="output" class="output-box"></div>
-        <div id="copiedMsg" class="copied">Copied to clipboard!</div>
+                    <button type="submit" class="btn-primary" style="width: 100%; margin-top: 10px;">💾 Save Expense</button>
+                </form>
+                
+                <div id="output" class="output-box"></div>
+            </div>
+        </div>
     </div>
-    <script src="js/exp.js"></script>
-</body>
+    
+    <div class="toast" id="toast"></div>
 
+    <script src="js/exp.js"></script>
+    <script>
+        document.getElementById("expenses").addEventListener("submit", () => {
+            setTimeout(() => {
+                const t = document.getElementById("toast");
+                if (t) {
+                    t.textContent = "✅ Expense added to memory & copied to clipboard!";
+                    t.classList.add("visible");
+                    setTimeout(() => t.classList.remove("visible"), 3000);
+                }
+                
+                // Clear the form fields after successful save
+                document.getElementById("name").value = "";
+                document.getElementById("amount").value = "";
+                // Keep the date and category as they are often repetitive
+            }, 50);
+        });
+    </script>
+</body>
 </html>

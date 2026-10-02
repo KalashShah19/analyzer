@@ -28,4 +28,14 @@ document.getElementById("expenses").addEventListener("submit", function (e) {
 
     // Silent clipboard copy
     navigator.clipboard.writeText(formatted);
+
+    // Save to shared localStorage memory
+    try {
+        const STORAGE_KEY = 'analyzer_expenses_data';
+        const existing = localStorage.getItem(STORAGE_KEY) || '';
+        const updated = existing.trim() ? existing.trim() + '\n' + formatted : formatted;
+        localStorage.setItem(STORAGE_KEY, updated);
+    } catch (err) {
+        console.warn('Could not save to localStorage:', err);
+    }
 });
