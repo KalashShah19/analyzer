@@ -1,7 +1,0 @@
-**Bugs & Edge Cases to Fix**
-1. **Cross-Tab Synchronization:** If multiple tabs are open (e.g., Dashboard and Add Expense), saving an expense in one tab doesn't automatically update the other. Need to add a `window.addEventListener('storage', ...)` to auto-refresh data across tabs.
-2. **Regex Parsing Fragility:** The current parser strictly requires spaces around certain characters (e.g. `200 - pizza (12/03/25)`). If a user types `200-pizza(12/03/25)`, the line is skipped silently. The regex needs to be more forgiving with whitespace.
-3. **Year 2000 Date Bug:** The parser hardcodes `2000 + yy`. This fails if a user enters 4-digit years or historical data (e.g. 1999).
-4. **Duplicate ID Generation:** `cat.js` generates IDs starting from 1 every time the page loads. If a user deletes an item, the IDs could become misaligned or duplicated during bulk actions if not handled carefully.
-5. **Dashboard Text Area Desync:** If a user manually edits the raw text area on the Analyzer dashboard but forgets to click "Analyze Expenses", their changes are not saved to localStorage.
-6. **Chart.js Fallback on Offline:** If the CDN for Chart.js fails to load (e.g., user is offline or bad connection), the dashboard still tries to layout the canvas which may look broken. Need a better offline fallback.

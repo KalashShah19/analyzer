@@ -69,6 +69,7 @@
                 <a href="index.html" class="nav-link"><span class="nav-icon">📊</span><span class="nav-text">Analyzer</span></a>
                 <a href="cat.html" class="nav-link"><span class="nav-icon">🏷️</span><span class="nav-text">Categories</span></a>
                 <a href="reports.html" class="nav-link"><span class="nav-icon">📈</span><span class="nav-text">Reports</span></a>
+                <a href="compare.html" class="nav-link"><span class="nav-icon">⚖️</span><span class="nav-text">Compare</span></a>
                 <a href="budget.html" class="nav-link"><span class="nav-icon">💰</span><span class="nav-text">Budgets</span></a>
                 <a href="exp.html" class="nav-link active"><span class="nav-icon">➕</span><span class="nav-text">Add</span></a>
             </div>
@@ -78,6 +79,9 @@
             <h1>Add Expense</h1>
             <p class="subtitle">Quickly log a single expense directly to memory</p>
         </header>
+
+        <!-- Soft Budget Alert when adding an expense that surpasses a budget -->
+        <div class="budget-alerts-container" id="expBudgetAlerts" style="max-width: 500px; margin: 0 auto 20px;"></div>
 
         <div class="add-expense-container">
             <div class="card">
@@ -111,8 +115,20 @@
                             <option>Shopping</option>
                             <option>Chocolates</option>
                             <option>Travel</option>
-                            <option>Miscellaneous</option>
+
                         </select>
+                    </div>
+
+                    <div class="form-group" id="subcategoryGroup">
+                        <label for="subcategory">Subcategory <span style="color: var(--text-muted); font-weight: 400;">(optional)</span></label>
+                        <select id="subcategory">
+                            <option value="">None</option>
+                        </select>
+                        <div class="inline-add-subcat" id="inlineAddSubcat">
+                            <input type="text" id="newExpSubcatInput" placeholder="Enter new subcategory name..." />
+                            <button type="button" class="btn-primary" style="flex: 0 0 auto; padding: 10px 14px; font-size: 13px;" id="confirmAddExpSubcatBtn">Add</button>
+                            <button type="button" class="filter-btn filter-btn-clear" id="cancelAddExpSubcatBtn">✕</button>
+                        </div>
                     </div>
 
                     <button type="submit" class="btn-primary" style="width: 100%; margin-top: 10px;">💾 Save Expense</button>
@@ -125,23 +141,7 @@
     
     <div class="toast" id="toast"></div>
 
-    <script src="js/exp.js"></script>
-    <script>
-        document.getElementById("expenses").addEventListener("submit", () => {
-            setTimeout(() => {
-                const t = document.getElementById("toast");
-                if (t) {
-                    t.textContent = "✅ Expense added to memory & copied to clipboard!";
-                    t.classList.add("visible");
-                    setTimeout(() => t.classList.remove("visible"), 3000);
-                }
-                
-                // Clear the form fields after successful save
-                document.getElementById("name").value = "";
-                document.getElementById("amount").value = "";
-                // Keep the date and category as they are often repetitive
-            }, 50);
-        });
-    </script>
+    <script src="js/shared.js?v=4"></script>
+    <script src="js/exp.js?v=4"></script>
 </body>
 </html>

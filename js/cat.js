@@ -3,155 +3,177 @@
 //  Persisted via localStorage · Synced with Analyzer
 // =============================================
 
-const STORAGE_KEY = 'analyzer_expenses_data';
-
-const categories = [
-    "Food",
-    "Football",
-    "Shokh",
-    "Entertainment",
-    "Gadgets",
-    "Fuel",
-    "Bills",
-    "Shopping",
-    "Chocolates",
-    "Travel",
-    "Miscellaneous"
-];
-
-const categoryColors = {
-    "Food":          "#FF6B6B",
-    "Football":      "#4ECB71",
-    "Shokh":         "#FF9FF3",
-    "Entertainment": "#FECA57",
-    "Gadgets":       "#54A0FF",
-    "Fuel":          "#FF9F43",
-    "Bills":         "#EE5A24",
-    "Shopping":      "#A29BFE",
-    "Chocolates":    "#C68642",
-    "Travel":        "#00D2D3",
-    "Miscellaneous": "#95A5A6"
-};
-
-const categoryKeywords = {
-    "Football":      ["football", "turf", "futsal", "jersey", "shin guard", "boots", "studs", "goalkeeper", "soccer", "striker", "defender", "midfielder"],
-    "Chocolates":    ["chocolate", "chocos", "kitkat", "dairy milk", "oreo", "biscuit", "cookies", "candy", "toffee", "gems", "snickers", "5star", "munch", "perk", "silk", "wafer", "brownie", "cadbury", "ferrero", "nutella"],
-    "Fuel":          ["petrol", "diesel", "fuel", "cng", "filling station", "pump"],
-    "Bills":         ["bill", "recharge", "electricity", "wifi", "internet", "rent", "emi", "insurance", "premium", "maintenance", "repair", "mummy", "papa", "society", "broadband", "dth", "airtel", "jio", "bsnl", "fees"],
-    "Travel":        ["ticket", "train", "uber", "ola", "auto", "rickshaw", "metro", "flight", "cab", "travel", "trip", "hotel", "booking", "airbnb", "toll", "parking", "highway", "rapido", "irctc", "bus ticket", "bus pass"],
-    "Gadgets":       ["phone", "mobile", "laptop", "earphones", "headphones", "charger", "cable", "adapter", "gadget", "electronic", "screen guard", "mouse", "keyboard", "speaker", "powerbank", "pendrive", "tablet", "smartwatch", "camera", "tripod", "airpods", "neckband", "tws"],
-    "Entertainment": ["movie", "netflix", "subscription", "spotify", "youtube", "gaming", "cinema", "theatre", "concert", "amazon prime", "hotstar", "disney", "jio cinema", "prime video", "arcade", "game"],
-    "Shokh":         ["perfume", "glove", "keychain", "shokh", "accessories", "sunglasses", "bracelet", "pendant", "locket", "belt", "wallet", "backpack", "deodorant", "deo", "body spray", "attar"],
-    "Shopping":      ["clothes", "shirt", "tshirt", "t-shirt", "jeans", "shoes", "sneakers", "shopping", "dress", "kurta", "blazer", "jacket", "shorts", "hoodie", "sweater", "socks", "slippers", "sandals", "zara", "myntra", "flipkart", "ajio", "nykaa", "watch"],
-    "Food":          ["pizza", "burger", "restaurant", "food", "lunch", "dinner", "breakfast", "snack", "biryani", "pav bhaji", "vada pav", "vadapav", "samosa", "tea", "coffee", "juice", "dosa", "idli", "thali", "meal", "maggi", "noodles", "sandwich", "ice cream", "milkshake", "cake", "bakery", "sweets", "pani puri", "bhel", "chaat", "momos", "shawarma", "fries", "pasta", "manchurian", "soup", "lassi", "puff", "dabeli", "poha", "misal", "dhokla", "kachori", "jalebi", "kulfi", "chai", "starbucks", "cafe", "zomato", "swiggy", "dominos", "mcdonalds", "kfc", "subway", "sev puri", "paneer", "chicken", "mutton", "fish", "egg", "rice", "dal", "roti", "paratha", "roll", "frankie", "chinese", "fried rice", "spring roll"],
-    "Miscellaneous": []
-};
+const FS = window.FinanceStore;
+const categories = FS.CATEGORIES;
+const categoryColors = FS.CATEGORY_COLORS;
 
 // ---- App State ----
 let expensesList = [];
 let nextId = 1;
 let selectedExpenseIds = new Set();
-
-// =============================================
-//  AUTO CATEGORIZATION
-// =============================================
-
-function detectCategory(text) {
-    const lower = text.toLowerCase();
-    for (const [cat, keywords] of Object.entries(categoryKeywords)) {
-        if (cat === "Miscellaneous") continue;
-        for (const kw of keywords) {
-            if (lower.includes(kw)) {
-                return cat;
-            }
-        }
-    }
-    return "Miscellaneous";
-}
+let catColSortKey = null;
+let catColSortDir = 'desc';
 
 // =============================================
 //  PARSING & SERIALIZATION
 // =============================================
 
 function parseRawLines(text) {
-    const lines = text.split('\n');
-    const withCatPattern = /^\s*(\d+(?:\.\d+)?)\s*-\s*([^,]+),\s*([^()]+)\s*\(\s*(\d{2})\/(\d{2})\/(\d{2})\s*\)\s*$/;
-    const withoutCatPattern = /^\s*(\d+(?:\.\d+)?)\s*-\s*([^()]+)\s*\(\s*(\d{2})\/(\d{2})\/(\d{2})\s*\)\s*$/;
-    const results = [];
-
-    for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-
-        let match = trimmed.match(withCatPattern);
-        if (match) {
-            results.push({
-                id: nextId++,
-                amount: parseFloat(match[1]),
-                label: match[2].trim(),
-                category: match[3].trim(),
-                day: parseInt(match[4]),
-                month: parseInt(match[5]),
-                year: 2000 + parseInt(match[6]),
-                dateStr: `${match[4]}/${match[5]}/${match[6]}`
-            });
-            continue;
-        }
-
-        match = trimmed.match(withoutCatPattern);
-        if (match) {
-            const label = match[2].trim();
-            const autoCat = detectCategory(label);
-            results.push({
-                id: nextId++,
-                amount: parseFloat(match[1]),
-                label: label,
-                category: autoCat,
-                day: parseInt(match[3]),
-                month: parseInt(match[4]),
-                year: 2000 + parseInt(match[5]),
-                dateStr: `${match[3]}/${match[4]}/${match[5]}`
-            });
-        }
-    }
-
-    return results;
+    const parsed = FS.parseExpenses(text, { fallbackUncategorized: true });
+    return parsed.map(item => ({
+        ...item,
+        id: nextId++
+    }));
 }
-
-function serializeExpenses(list) {
-    return list.map(e => {
-        const dd = String(e.day).padStart(2, '0');
-        const mm = String(e.month).padStart(2, '0');
-        const yy = String(e.year).slice(-2);
-        return `${e.amount} - ${e.label}, ${e.category} (${dd}/${mm}/${yy})`;
-    }).join('\n');
-}
-
-// =============================================
-//  STORAGE
-// =============================================
 
 function saveToStorage() {
-    try {
-        const text = serializeExpenses(expensesList);
-        localStorage.setItem(STORAGE_KEY, text);
+    const text = FS.serializeExpenses(expensesList);
+    if (FS.saveExpensesText(text)) {
         const syncEl = document.getElementById("statSyncStatus");
         if (syncEl) {
             syncEl.textContent = "Saved";
             syncEl.style.color = "#4ecb71";
         }
-    } catch (e) {
-        console.warn("localStorage error:", e);
     }
 }
 
-function loadFromStorage() {
-    try {
-        return localStorage.getItem(STORAGE_KEY) || "";
-    } catch (e) {
-        console.warn("localStorage read error:", e);
-        return "";
+function showToast(message) {
+    FS.showToast(message);
+}
+
+// =============================================
+//  SUBCATEGORIES MANAGER UI
+// =============================================
+
+function toggleSubcatDrawer() {
+    const drawer = document.getElementById("subcatDrawer");
+    if (!drawer) return;
+    const isVisible = drawer.style.display === "block";
+    drawer.style.display = isVisible ? "none" : "block";
+    if (!isVisible) {
+        renderSubcategoryGroups();
+        document.getElementById("newSubcatName")?.focus();
     }
+}
+
+function renderSubcategoryGroups() {
+    const container = document.getElementById("subcatGroupsList");
+    if (!container) return;
+
+    const map = FS.getSubcategoriesMap();
+    let html = "";
+
+    categories.forEach(cat => {
+        const subs = map[cat] || [];
+        if (subs.length === 0) return;
+
+        const color = FS.getCategoryColor(cat);
+        const defaults = FS.DEFAULT_SUBCATEGORIES[cat] || [];
+
+        const pills = subs.map(sub => {
+            const isDefault = defaults.some(d => d.toLowerCase() === sub.toLowerCase());
+            const safeCat = FS.escapeHtml(cat).replace(/'/g, "\\'");
+            const safeSub = FS.escapeHtml(sub).replace(/'/g, "\\'");
+            const delBtn = isDefault
+                ? ""
+                : `<button class="subcat-pill-del" title="Remove subcategory" onclick="handleRemoveSubcategory('${safeCat}', '${safeSub}')">✕</button>`;
+            return `<span class="subcat-pill">${FS.escapeHtml(sub)}${delBtn}</span>`;
+        }).join("");
+
+        html += `
+            <div class="subcat-group-card">
+                <div class="subcat-group-title" style="color: ${color};">
+                    <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${color};"></span>
+                    ${FS.escapeHtml(cat)}
+                </div>
+                <div class="subcat-pills">${pills}</div>
+            </div>
+        `;
+    });
+
+    container.innerHTML = html || `<p style="color:var(--text-muted);font-size:0.85rem;">No subcategories configured yet.</p>`;
+}
+
+function handleAddSubcategory() {
+    const catSelect = document.getElementById("newSubcatCategory");
+    const nameInput = document.getElementById("newSubcatName");
+    if (!catSelect || !nameInput) return;
+
+    const cat = catSelect.value;
+    const name = nameInput.value.trim();
+    const res = FS.addSubcategory(cat, name);
+
+    if (!res.ok) {
+        showToast(res.error || "Could not add subcategory.");
+        return;
+    }
+
+    nameInput.value = "";
+    renderSubcategoryGroups();
+    populateSubcategoryFilterOptions();
+    updateBulkSubcategoryOptions();
+    renderTable();
+    showToast(`✅ Added subcategory "${res.name}" under ${cat}!`);
+}
+
+function handleRemoveSubcategory(cat, sub) {
+    if (FS.removeSubcategory(cat, sub)) {
+        renderSubcategoryGroups();
+        populateSubcategoryFilterOptions();
+        updateBulkSubcategoryOptions();
+        renderTable();
+        showToast(`🗑️ Removed subcategory "${sub}" from ${cat}`);
+    }
+}
+
+function populateSubcategoryFilterOptions() {
+    const subFilter = document.getElementById("subcatFilterDropdown");
+    const catFilter = document.getElementById("catFilterDropdown")?.value || "ALL";
+    if (!subFilter) return;
+
+    const prev = subFilter.value || "ALL";
+    subFilter.innerHTML = '<option value="ALL">All Subcategories</option><option value="__NONE__">No Subcategory</option>';
+
+    const map = FS.getSubcategoriesMap();
+    const seen = new Set();
+
+    const catsToShow = catFilter === "ALL" ? categories : [catFilter];
+    catsToShow.forEach(cat => {
+        (map[cat] || []).forEach(sub => {
+            const key = catFilter === "ALL" ? `${cat} > ${sub}` : sub;
+            if (!seen.has(key)) {
+                seen.add(key);
+                const opt = document.createElement("option");
+                opt.value = sub;
+                opt.textContent = catFilter === "ALL" ? `${cat} → ${sub}` : sub;
+                subFilter.appendChild(opt);
+            }
+        });
+    });
+
+    // Restore previous selection if still valid
+    if (Array.from(subFilter.options).some(o => o.value === prev)) {
+        subFilter.value = prev;
+    } else {
+        subFilter.value = "ALL";
+    }
+}
+
+function updateBulkSubcategoryOptions() {
+    const bulkCat = document.getElementById("bulkCategorySelect")?.value || "";
+    const bulkSub = document.getElementById("bulkSubcategorySelect");
+    if (!bulkSub) return;
+
+    bulkSub.innerHTML = '<option value="">No Subcategory</option>';
+    if (!bulkCat) return;
+
+    const subs = FS.getSubcategories(bulkCat);
+    subs.forEach(sub => {
+        const opt = document.createElement("option");
+        opt.value = sub;
+        opt.textContent = sub;
+        bulkSub.appendChild(opt);
+    });
 }
 
 // =============================================
@@ -177,6 +199,7 @@ function renderTable() {
 
     const query = (document.getElementById("catSearchInput")?.value || "").trim().toLowerCase();
     const catFilter = document.getElementById("catFilterDropdown")?.value || "ALL";
+    const subFilter = document.getElementById("subcatFilterDropdown")?.value || "ALL";
     const sortVal = document.getElementById("catSortDropdown")?.value || "default";
 
     // Filter
@@ -184,18 +207,36 @@ function renderTable() {
         if (catFilter !== "ALL" && item.category !== catFilter) {
             return false;
         }
+        if (subFilter === "__NONE__" && item.subcategory) {
+            return false;
+        } else if (subFilter !== "ALL" && subFilter !== "__NONE__" && item.subcategory !== subFilter) {
+            return false;
+        }
         if (query) {
-            const target = `${item.label} ${item.category} ${item.amount} ${item.dateStr}`.toLowerCase();
+            const target = `${item.label} ${item.category} ${item.subcategory || ""} ${item.amount} ${item.dateStr}`.toLowerCase();
             if (!target.includes(query)) return false;
         }
         return true;
     });
 
     // Sort
-    if (sortVal === "date-desc") {
-        displayed.sort((a, b) => new Date(b.year, b.month - 1, b.day) - new Date(a.year, a.month - 1, a.day));
+    if (catColSortKey) {
+        const mul = catColSortDir === "asc" ? 1 : -1;
+        if (catColSortKey === "date") {
+            displayed.sort((a, b) => (FS.getExpenseDateNum(a) - FS.getExpenseDateNum(b)) * mul);
+        } else if (catColSortKey === "amount") {
+            displayed.sort((a, b) => (a.amount - b.amount) * mul);
+        } else if (catColSortKey === "label") {
+            displayed.sort((a, b) => a.label.localeCompare(b.label) * mul);
+        } else if (catColSortKey === "category") {
+            displayed.sort((a, b) => a.category.localeCompare(b.category) * mul);
+        } else if (catColSortKey === "subcategory") {
+            displayed.sort((a, b) => (a.subcategory || "").localeCompare(b.subcategory || "") * mul);
+        }
+    } else if (sortVal === "date-desc") {
+        displayed.sort((a, b) => FS.getExpenseDateNum(b) - FS.getExpenseDateNum(a));
     } else if (sortVal === "date-asc") {
-        displayed.sort((a, b) => new Date(a.year, a.month - 1, a.day) - new Date(b.year, b.month - 1, b.day));
+        displayed.sort((a, b) => FS.getExpenseDateNum(a) - FS.getExpenseDateNum(b));
     } else if (sortVal === "amount-desc") {
         displayed.sort((a, b) => b.amount - a.amount);
     } else if (sortVal === "amount-asc") {
@@ -203,6 +244,8 @@ function renderTable() {
     } else if (sortVal === "label-asc") {
         displayed.sort((a, b) => a.label.localeCompare(b.label));
     }
+
+    updateCatSortHeaderUI();
 
     tbody.innerHTML = "";
 
@@ -213,32 +256,46 @@ function renderTable() {
         const row = document.createElement("tr");
 
         // Search highlight
-        let labelDisplay = item.label;
+        let labelDisplay = FS.escapeHtml(item.label);
         if (query && item.label.toLowerCase().includes(query)) {
             const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const regex = new RegExp(`(${escaped})`, 'gi');
-            labelDisplay = item.label.replace(regex, '<span class="search-highlight">$1</span>');
+            labelDisplay = labelDisplay.replace(regex, '<span class="search-highlight">$1</span>');
         }
 
-        const catColor = categoryColors[item.category] || "#95A5A6";
+        const catColor = FS.getCategoryColor(item.category);
 
         // Category dropdown options
-        let optionsHtml = "";
+        let catOptionsHtml = !categories.includes(item.category) ? `<option value="${FS.escapeHtml(item.category)}" disabled selected>${FS.escapeHtml(item.category)}</option>` : "";
         categories.forEach(cat => {
             const selected = cat === item.category ? "selected" : "";
-            optionsHtml += `<option value="${cat}" ${selected}>${cat}</option>`;
+            catOptionsHtml += `<option value="${FS.escapeHtml(cat)}" ${selected}>${FS.escapeHtml(cat)}</option>`;
         });
+
+        // Subcategory dropdown options for this item's category
+        const subs = FS.getSubcategories(item.category);
+        let subOptionsHtml = `<option value="" ${!item.subcategory ? "selected" : ""}>— None —</option>`;
+        subs.forEach(sub => {
+            const selected = sub === item.subcategory ? "selected" : "";
+            subOptionsHtml += `<option value="${FS.escapeHtml(sub)}" ${selected}>${FS.escapeHtml(sub)}</option>`;
+        });
+        subOptionsHtml += `<option value="__ADD_NEW__">➕ Add New...</option>`;
 
         const isChecked = selectedExpenseIds.has(item.id) ? "checked" : "";
         row.innerHTML = `
             <td style="text-align: center;"><input type="checkbox" class="row-checkbox" value="${item.id}" onchange="handleRowSelection(this)" ${isChecked}></td>
             <td style="color: var(--text-muted); font-size: 0.8rem;">${index + 1}</td>
-            <td><span class="table-date-badge">${item.dateStr}</span></td>
+            <td><span class="table-date-badge">${FS.escapeHtml(item.dateStr)}</span></td>
             <td style="font-weight: 500;">${labelDisplay}</td>
             <td class="table-amount">₹${item.amount.toLocaleString()}</td>
             <td>
                 <select class="cat-select" onchange="changeExpenseCategory(${item.id}, this.value)" style="border-left: 3px solid ${catColor};">
-                    ${optionsHtml}
+                    ${catOptionsHtml}
+                </select>
+            </td>
+            <td>
+                <select class="subcat-select" onchange="changeExpenseSubcategory(${item.id}, this.value)">
+                    ${subOptionsHtml}
                 </select>
             </td>
             <td style="text-align: center;">
@@ -256,14 +313,59 @@ function renderTable() {
     if (displayed.length === 0) {
         tbody.innerHTML = `
             <tr>
-                <td colspan="7" style="text-align: center; padding: 24px; color: var(--text-muted);">
+                <td colspan="8" style="text-align: center; padding: 24px; color: var(--text-muted);">
                     No expenses match your search or filter.
                 </td>
             </tr>
         `;
     }
 
+    const tfoot = document.getElementById("catTableFoot");
+    if (tfoot) {
+        if (displayed.length > 0) {
+            const isFiltered = Boolean(query) || catFilter !== "ALL" || subFilter !== "ALL";
+            const totalLabel = isFiltered ? "Total (Filtered)" : "Total";
+            tfoot.innerHTML = `
+                <tr class="table-total-row">
+                    <td></td>
+                    <td></td>
+                    <td colspan="2"><strong>${totalLabel} (${displayed.length} expense${displayed.length === 1 ? "" : "s"})</strong></td>
+                    <td class="table-amount"><strong>₹${totalShownAmount.toLocaleString()}</strong></td>
+                    <td colspan="3"></td>
+                </tr>
+            `;
+        } else {
+            tfoot.innerHTML = "";
+        }
+    }
+
     updateSummaryCards(expensesList);
+}
+
+function toggleCatColSort(col) {
+    if (catColSortKey === col) {
+        catColSortDir = catColSortDir === "asc" ? "desc" : "asc";
+    } else {
+        catColSortKey = col;
+        catColSortDir = col === "date" || col === "amount" ? "desc" : "asc";
+    }
+    const sortDrop = document.getElementById("catSortDropdown");
+    if (sortDrop) sortDrop.value = "default";
+    renderTable();
+}
+
+function updateCatSortHeaderUI() {
+    document.querySelectorAll("#catTable thead th[data-sort-col]").forEach(th => {
+        const col = th.dataset.sortCol;
+        const ind = th.querySelector(".sort-indicator");
+        if (catColSortKey === col) {
+            th.classList.add("st-sorted");
+            if (ind) ind.textContent = catColSortDir === "asc" ? "▲" : "▼";
+        } else {
+            th.classList.remove("st-sorted");
+            if (ind) ind.textContent = "⇅";
+        }
+    });
 }
 
 function updateSummaryCards(list) {
@@ -273,8 +375,7 @@ function updateSummaryCards(list) {
 
     const totalCount = list.length;
     const totalAmount = list.reduce((sum, item) => sum + item.amount, 0);
-
-    const activeCategories = new Set(list.map(i => i.category));
+    const activeCategories = new Set(list.map(i => i.category).filter(c => categories.includes(c)));
 
     if (totalCountEl) totalCountEl.textContent = totalCount;
     if (totalAmountEl) totalAmountEl.textContent = `₹${totalAmount.toLocaleString()}`;
@@ -282,7 +383,7 @@ function updateSummaryCards(list) {
 }
 
 // =============================================
-//  USER ACTIONS: CATEGORY CHANGE & DELETE
+//  USER ACTIONS: CATEGORY, SUBCATEGORY & DELETE
 // =============================================
 
 function changeExpenseCategory(id, newCategory) {
@@ -290,9 +391,47 @@ function changeExpenseCategory(id, newCategory) {
     if (!item) return;
 
     item.category = newCategory;
+    // Reset or auto-detect subcategory for new category
+    const validSubs = FS.getSubcategories(newCategory);
+    if (!validSubs.includes(item.subcategory)) {
+        item.subcategory = FS.detectSubcategory(item.label, newCategory);
+    }
+
     saveToStorage();
     renderTable();
-    showToast(`Updated "${item.label}" category to ${newCategory} and saved!`);
+    const subMsg = item.subcategory ? ` > ${item.subcategory}` : "";
+    showToast(`Updated "${item.label}" to ${newCategory}${subMsg} and saved!`);
+}
+
+function changeExpenseSubcategory(id, newSub) {
+    const item = expensesList.find(e => e.id === id);
+    if (!item) return;
+
+    if (newSub === "__ADD_NEW__") {
+        const entered = prompt(`Enter new subcategory name for "${item.category}":`);
+        if (!entered || !entered.trim()) {
+            renderTable();
+            return;
+        }
+        const res = FS.addSubcategory(item.category, entered.trim());
+        if (!res.ok && !res.exists) {
+            showToast(res.error || "Invalid subcategory name.");
+            renderTable();
+            return;
+        }
+        item.subcategory = res.name;
+        renderSubcategoryGroups();
+        populateSubcategoryFilterOptions();
+        updateBulkSubcategoryOptions();
+    } else {
+        item.subcategory = newSub;
+    }
+
+    saveToStorage();
+    renderTable();
+    showToast(item.subcategory
+        ? `Updated "${item.label}" subcategory to ${item.subcategory}!`
+        : `Cleared subcategory for "${item.label}"`);
 }
 
 function deleteExpense(id) {
@@ -300,6 +439,8 @@ function deleteExpense(id) {
     if (idx === -1) return;
 
     const removed = expensesList.splice(idx, 1)[0];
+    selectedExpenseIds.delete(id);
+    updateBulkActionBar();
     saveToStorage();
     renderTable();
     showToast(`🗑️ Removed "${removed.label}" & updated memory`);
@@ -325,10 +466,16 @@ function clearCatSearch() {
 }
 
 function handleCatFilterChange() {
+    populateSubcategoryFilterOptions();
+    renderTable();
+}
+
+function handleSubcatFilterChange() {
     renderTable();
 }
 
 function handleCatSortChange() {
+    catColSortKey = null;
     renderTable();
 }
 
@@ -364,6 +511,8 @@ function submitDrawerExpenses() {
     saveToStorage();
     textarea.value = "";
     toggleAddDrawer();
+    populateSubcategoryFilterOptions();
+    renderSubcategoryGroups();
     renderTable();
     showToast(`✅ Added ${newItems.length} expenses to memory!`);
 }
@@ -375,7 +524,8 @@ function submitDrawerExpenses() {
 function loadSampleData() {
     const sample = `200 - pizza (21/02/25)
 150 - petrol (22/02/25)
-500 - turf (23/02/25)
+500 - football turf (23/02/25)
+335 - football jersey (24/02/25)
 400 - netflix (24/02/25)
 300 - chocolates (25/02/25)
 800 - grocery (26/02/25)
@@ -387,10 +537,12 @@ function loadSampleData() {
 450 - uber (04/03/25)
 100 - chai (05/03/25)
 900 - electricity bill (06/03/25)
-500 - turf (07/03/25)`;
+500 - football turf (07/03/25)`;
 
     const items = parseRawLines(sample);
     expensesList = items;
+    selectedExpenseIds.clear();
+    updateBulkActionBar();
     saveToStorage();
     renderTable();
     showToast(`📋 Loaded sample dataset (${items.length} items) into memory!`);
@@ -404,28 +556,12 @@ function confirmClearAll() {
 
     if (confirm("Are you sure you want to clear all stored expenses? This cannot be undone.")) {
         expensesList = [];
+        selectedExpenseIds.clear();
+        updateBulkActionBar();
         saveToStorage();
         renderTable();
         showToast("🗑️ All expenses cleared from memory");
     }
-}
-
-// =============================================
-//  TOAST NOTIFICATIONS
-// =============================================
-
-let toastTimer = null;
-function showToast(message) {
-    const toast = document.getElementById("toast");
-    if (!toast) return;
-
-    toast.textContent = message;
-    toast.classList.add("show");
-
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-        toast.classList.remove("show");
-    }, 2800);
 }
 
 // =============================================
@@ -435,10 +571,10 @@ function showToast(message) {
 function toggleSelectAll() {
     const isChecked = document.getElementById("selectAllCheckbox").checked;
     const checkboxes = document.querySelectorAll(".row-checkbox");
-    
+
     checkboxes.forEach(cb => {
         cb.checked = isChecked;
-        const id = parseInt(cb.value);
+        const id = parseInt(cb.value, 10);
         if (isChecked) {
             selectedExpenseIds.add(id);
         } else {
@@ -449,15 +585,14 @@ function toggleSelectAll() {
 }
 
 function handleRowSelection(checkbox) {
-    const id = parseInt(checkbox.value);
+    const id = parseInt(checkbox.value, 10);
     if (checkbox.checked) {
         selectedExpenseIds.add(id);
     } else {
         selectedExpenseIds.delete(id);
     }
     updateBulkActionBar();
-    
-    // Update select all checkbox state
+
     const allCheckboxes = document.querySelectorAll(".row-checkbox");
     if (allCheckboxes.length > 0) {
         const allChecked = Array.from(allCheckboxes).every(cb => cb.checked);
@@ -469,7 +604,7 @@ function updateBulkActionBar() {
     const bar = document.getElementById("bulkActionsBar");
     const countSpan = document.getElementById("selectedCount");
     if (!bar || !countSpan) return;
-    
+
     if (selectedExpenseIds.size > 0) {
         bar.style.display = "flex";
         countSpan.textContent = selectedExpenseIds.size;
@@ -494,40 +629,46 @@ function deleteSelected() {
 function applyBulkCategory() {
     if (selectedExpenseIds.size === 0) return;
     const select = document.getElementById("bulkCategorySelect");
+    const subSelect = document.getElementById("bulkSubcategorySelect");
     const newCat = select.value;
+    const newSub = subSelect ? subSelect.value : "";
+
     if (!newCat) {
         showToast("Please select a category first.");
         return;
     }
-    
+
     expensesList.forEach(e => {
         if (selectedExpenseIds.has(e.id)) {
             e.category = newCat;
+            e.subcategory = newSub;
         }
     });
-    
+
     selectedExpenseIds.clear();
     document.getElementById("selectAllCheckbox").checked = false;
     select.value = "";
+    if (subSelect) subSelect.innerHTML = '<option value="">No Subcategory</option>';
     saveToStorage();
     renderTable();
     updateBulkActionBar();
-    showToast(`✅ Updated category for selected expenses to ${newCat}!`);
+    const label = newSub ? `${newCat} > ${newSub}` : newCat;
+    showToast(`✅ Updated selected expenses to ${label}!`);
 }
 
 // =============================================
 //  INIT
 // =============================================
 
-document.addEventListener("DOMContentLoaded", () => {
-    // Populate category dropdown
+document.addEventListener("DOMContentLoaded", async () => {
     const filterSelect = document.getElementById("catFilterDropdown");
     const bulkSelect = document.getElementById("bulkCategorySelect");
-    
+    const newSubcatCatSelect = document.getElementById("newSubcatCategory");
+
     if (filterSelect) {
         filterSelect.innerHTML = '<option value="ALL">All Categories</option>';
     }
-    
+
     categories.forEach(cat => {
         if (filterSelect) {
             const opt = document.createElement("option");
@@ -541,10 +682,19 @@ document.addEventListener("DOMContentLoaded", () => {
             opt.textContent = cat;
             bulkSelect.appendChild(opt);
         }
+        if (newSubcatCatSelect) {
+            const opt = document.createElement("option");
+            opt.value = cat;
+            opt.textContent = cat;
+            if (cat === "Football") opt.selected = true;
+            newSubcatCatSelect.appendChild(opt);
+        }
     });
 
-    // Load from localStorage
-    const saved = loadFromStorage();
+    populateSubcategoryFilterOptions();
+    renderSubcategoryGroups();
+
+    const saved = await FS.loadExpensesTextAsync();
     if (saved.trim()) {
         expensesList = parseRawLines(saved);
         renderTable();

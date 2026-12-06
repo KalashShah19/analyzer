@@ -27,6 +27,7 @@
                 <a href="index.html" class="nav-link"><span class="nav-icon">📊</span><span class="nav-text">Analyzer</span></a>
                 <a href="cat.html" class="nav-link active"><span class="nav-icon">🏷️</span><span class="nav-text">Categories</span></a>
                 <a href="reports.html" class="nav-link"><span class="nav-icon">📈</span><span class="nav-text">Reports</span></a>
+                <a href="compare.html" class="nav-link"><span class="nav-icon">⚖️</span><span class="nav-text">Compare</span></a>
                 <a href="budget.html" class="nav-link"><span class="nav-icon">💰</span><span class="nav-text">Budgets</span></a>
                 <a href="exp.html" class="nav-link"><span class="nav-icon">➕</span><span class="nav-text">Add</span></a>
             </div>
@@ -57,7 +58,7 @@
             <div class="cat-stat-card">
                 <div class="stat-icon">🏷️</div>
                 <div>
-                    <div class="stat-val" style="color: #667eea;" id="statCategoriesUsed">0 / 11</div>
+                    <div class="stat-val" style="color: #667eea;" id="statCategoriesUsed">0 / 10</div>
                     <div class="stat-lbl">Categories Active</div>
                 </div>
             </div>
@@ -73,6 +74,7 @@
         <!-- Action Buttons Bar -->
         <div class="cat-header-actions">
             <button class="btn-primary" onclick="toggleAddDrawer()" id="toggleDrawerBtn">➕ Paste / Add Expenses</button>
+            <button class="btn-secondary" onclick="toggleSubcatDrawer()" id="toggleSubcatBtn">🧩 Manage Subcategories</button>
             <button class="btn-secondary" onclick="loadSampleData()">📋 Load Sample Data</button>
             <button class="filter-btn filter-btn-clear" onclick="confirmClearAll()">🗑️ Clear Memory</button>
             <a href="index.html" class="btn-secondary" style="margin-left: auto; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
@@ -80,16 +82,32 @@
             </a>
         </div>
 
+        <!-- Manage Subcategories Drawer -->
+        <div class="subcat-manager-panel" id="subcatDrawer">
+            <h3 style="margin-bottom: 8px;">🧩 Manage Subcategories</h3>
+            <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 14px;">
+                Organize expenses further with subcategories (e.g., <strong>Football → Jersey, Turf</strong>). Add custom subcategories for any category below.
+            </p>
+            <div class="subcat-add-form">
+                <select id="newSubcatCategory" class="toolbar-select" style="min-width: 160px;"></select>
+                <input type="text" id="newSubcatName" placeholder="New subcategory name (e.g. Boots, Dining, Metro)..." onkeydown="if(event.key==='Enter'){event.preventDefault();handleAddSubcategory();}">
+                <button class="btn-primary" style="flex: 0 0 auto; padding: 9px 18px; font-size: 13px;" onclick="handleAddSubcategory()">➕ Add Subcategory</button>
+                <button class="filter-btn filter-btn-clear" onclick="toggleSubcatDrawer()">Close</button>
+            </div>
+            <div class="subcat-groups" id="subcatGroupsList"></div>
+        </div>
+
         <!-- Add / Paste Drawer (Collapsible) -->
         <div class="add-expense-drawer card" id="addDrawer">
             <h3 style="margin-bottom: 8px;">➕ Paste Raw Expenses</h3>
             <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 12px;">
-                Paste lines in format: <code>amount - label (dd/mm/yy)</code> or <code>amount - label, category (dd/mm/yy)</code>.
+                Paste lines in format: <code>amount - label (dd/mm/yy)</code> or <code>amount - label, category &gt; subcategory (dd/mm/yy)</code>.
                 Unassigned lines will be auto-categorized via keywords!
             </p>
             <textarea id="drawerTextarea" rows="5" placeholder="200 - pizza (21/02/25)
 150 - petrol (22/02/25)
-500 - turf (23/02/25)"></textarea>
+500 - football turf (23/02/25)
+335 - football jersey (24/02/25)"></textarea>
             <div style="display: flex; gap: 10px; margin-top: 12px;">
                 <button class="btn-primary" onclick="submitDrawerExpenses()">⚡ Auto-Categorize & Add</button>
                 <button class="filter-btn filter-btn-clear" onclick="toggleAddDrawer()">Cancel</button>
@@ -102,12 +120,15 @@
             <div class="table-toolbar">
                 <div class="search-box">
                     <span class="search-icon">🔍</span>
-                    <input type="text" id="catSearchInput" placeholder="Search by description, category, amount, date..." oninput="handleCatSearch()">
+                    <input type="text" id="catSearchInput" placeholder="Search by description, category, subcategory, amount, date..." oninput="handleCatSearch()">
                     <button class="search-clear" id="catSearchClear" onclick="clearCatSearch()">✕</button>
                 </div>
                 <div class="toolbar-controls">
                     <select id="catFilterDropdown" class="toolbar-select" onchange="handleCatFilterChange()">
                         <option value="ALL">All Categories</option>
+                    </select>
+                    <select id="subcatFilterDropdown" class="toolbar-select" onchange="handleSubcatFilterChange()">
+                        <option value="ALL">All Subcategories</option>
                     </select>
                     <select id="catSortDropdown" class="toolbar-select" onchange="handleCatSortChange()">
                         <option value="default">Order Added</option>
@@ -124,9 +145,12 @@
             <!-- Bulk Actions -->
             <div id="bulkActionsBar" class="bulk-actions-bar" style="display: none; background: rgba(102, 126, 234, 0.1); border: 1px solid rgba(102, 126, 234, 0.5); border-radius: var(--radius-sm); padding: 12px 16px; margin-bottom: 16px; align-items: center; justify-content: space-between;">
                 <span style="font-size: 14px; font-weight: 600;"><span id="selectedCount">0</span> selected</span>
-                <div style="display: flex; gap: 10px; align-items: center;">
-                    <select id="bulkCategorySelect" class="toolbar-select" style="min-width: 150px;">
+                <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                    <select id="bulkCategorySelect" class="toolbar-select" style="min-width: 150px;" onchange="updateBulkSubcategoryOptions()">
                         <option value="" disabled selected>Change Category...</option>
+                    </select>
+                    <select id="bulkSubcategorySelect" class="toolbar-select" style="min-width: 150px;">
+                        <option value="">No Subcategory</option>
                     </select>
                     <button class="btn-primary" style="padding: 8px 16px; font-size: 13px; min-width: auto;" onclick="applyBulkCategory()">Apply</button>
                     <button class="delete-btn" style="background: rgba(255, 107, 107, 0.1); border: 1px solid rgba(255,107,107,0.4); color: #ff6b6b; padding: 8px 16px; border-radius: var(--radius-xs); cursor: pointer; font-family: var(--font); font-weight: 500;" onclick="deleteSelected()">🗑️ Delete</button>
@@ -140,14 +164,16 @@
                         <tr>
                             <th style="width: 40px; text-align: center;"><input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAll()"></th>
                             <th style="width: 50px;">#</th>
-                            <th style="width: 120px;">Date</th>
-                            <th>Description</th>
-                            <th style="width: 130px;">Amount</th>
-                            <th style="width: 230px;">Category (Click to change)</th>
+                            <th class="st-sortable" style="width: 110px;" onclick="toggleCatColSort('date')" data-sort-col="date">Date <span class="sort-indicator">⇅</span></th>
+                            <th class="st-sortable" onclick="toggleCatColSort('label')" data-sort-col="label">Description <span class="sort-indicator">⇅</span></th>
+                            <th class="st-sortable" style="width: 120px;" onclick="toggleCatColSort('amount')" data-sort-col="amount">Amount <span class="sort-indicator">⇅</span></th>
+                            <th class="st-sortable" style="width: 190px;" onclick="toggleCatColSort('category')" data-sort-col="category">Category <span class="sort-indicator">⇅</span></th>
+                            <th class="st-sortable" style="width: 175px;" onclick="toggleCatColSort('subcategory')" data-sort-col="subcategory">Subcategory <span class="sort-indicator">⇅</span></th>
                             <th style="width: 60px; text-align: center;">Action</th>
                         </tr>
                     </thead>
                     <tbody id="catTableBody"></tbody>
+                    <tfoot id="catTableFoot"></tfoot>
                 </table>
             </div>
 
@@ -165,7 +191,8 @@
     <!-- Toast Notification -->
     <div class="toast" id="toast"></div>
 
-    <script src="js/cat.js?v=3"></script>
+    <script src="js/shared.js?v=4"></script>
+    <script src="js/cat.js?v=4"></script>
 </body>
 
 </html>

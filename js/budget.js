@@ -1,268 +1,588 @@
 // =============================================
 //  Budget Goals & Tracking (budget.js)
+//  Supports Overall, Category, and Subcategory budgets
 // =============================================
 
-const EXPENSES_KEY = 'analyzer_expenses_data';
-const BUDGET_KEY = 'analyzer_budgets';
-
-const categories = [
-    "Food", "Football", "Shokh", "Entertainment", "Gadgets", 
-    "Fuel", "Bills", "Shopping", "Chocolates", "Travel", "Miscellaneous"
-];
-
-const categoryColors = {
-    "Food":          "#FF6B6B",
-    "Football":      "#4ECB71",
-    "Shokh":         "#FF9FF3",
-    "Entertainment": "#FECA57",
-    "Gadgets":       "#54A0FF",
-    "Fuel":          "#FF9F43",
-    "Bills":         "#EE5A24",
-    "Shopping":      "#A29BFE",
-    "Chocolates":    "#C68642",
-    "Travel":        "#00D2D3",
-    "Miscellaneous": "#95A5A6",
-    "Others":        "#9d9db5"
-};
+const FS = window.FinanceStore;
+const categories = FS.CATEGORIES;
+const categoryColors = FS.CATEGORY_COLORS;
 
 let allExpenses = [];
 let budgets = {
     overallLimit: 17000,
-    categories: {}
+    categories: {},
+    subcategories: {}
 };
+let selectedBudgetKey = null; // e.g., "Football", "Football > Turf", "Overall", "Others / Extras"
 
 // =============================================
 //  PARSING
 // =============================================
 
 function parseRawLines(text) {
-    const lines = text.split('\n');
-    const withCatPattern = /^\s*(\d+(?:\.\d+)?)\s*-\s*([^,]+),\s*([^()]+)\s*\(\s*(\d{2})\/(\d{2})\/(\d{2})\s*\)\s*$/;
-    const withoutCatPattern = /^\s*(\d+(?:\.\d+)?)\s*-\s*([^()]+)\s*\(\s*(\d{2})\/(\d{2})\/(\d{2})\s*\)\s*$/;
-    const results = [];
-
-    for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-
-        let match = trimmed.match(withCatPattern);
-        if (match) {
-            results.push({
-                amount: parseFloat(match[1]),
-                category: match[3].trim(),
-                month: parseInt(match[5]),
-                year: 2000 + parseInt(match[6])
-            });
-            continue;
-        }
-
-        match = trimmed.match(withoutCatPattern);
-        if (match) {
-            // Uncategorized if using without pattern, shouldn't happen much since memory has categories
-            results.push({
-                amount: parseFloat(match[1]),
-                category: "Miscellaneous",
-                month: parseInt(match[4]),
-                year: 2000 + parseInt(match[5])
-            });
-        }
-    }
-    return results;
+    return FS.parseExpenses(text, { fallbackUncategorized: true });
 }
 
 // =============================================
 //  INIT
 // =============================================
 
-document.addEventListener('DOMContentLoaded', () => {
-    // Load expenses
-    const expText = localStorage.getItem(EXPENSES_KEY) || "";
+document.addEventListener('DOMContentLoaded', async () => {
+    const expText = await FS.loadExpensesTextAsync();
     allExpenses = parseRawLines(expText);
 
-    // Load budgets
-    const bText = localStorage.getItem(BUDGET_KEY);
-    if (bText) {
-        try {
-            budgets = JSON.parse(bText);
-        } catch(e) {}
-    }
-    if (!budgets.overallLimit) budgets.overallLimit = 17000;
-    if (!budgets.categories) budgets.categories = {};
-
+    budgets = FS.getBudgets();
     document.getElementById("overallLimit").value = budgets.overallLimit;
 
-    // Default to current month
-    const now = new Date();
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const yyyy = now.getFullYear();
-    document.getElementById("monthSelect").value = `${yyyy}-${mm}`;
+    // Populate quick-add subcategory category dropdown
+    const addSubCatSelect = document.getElementById("budgetNewSubcatCategory");
+    if (addSubCatSelect) {
+        addSubCatSelect.innerHTML = "";
+        categories.forEach(cat => {
+            const opt = document.createElement("option");
+            opt.value = cat;
+            opt.textContent = cat;
+            if (cat === "Football") opt.selected = true;
+            addSubCatSelect.appendChild(opt);
+        });
+    }
+
+    // Support URL deep-linking from soft alerts (?month=YYYY-MM&category=Football or Football > Turf)
+    const params = new URLSearchParams(window.location.search);
+    const paramMonth = params.get("month");
+    const paramCategory = params.get("category");
+
+    if (paramMonth && /^\d{4}-\d{2}$/.test(paramMonth)) {
+        document.getElementById("monthSelect").value = paramMonth;
+    } else {
+        const now = new Date();
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const yyyy = now.getFullYear();
+        document.getElementById("monthSelect").value = `${yyyy}-${mm}`;
+    }
 
     renderBudgetInputs();
+
+    if (paramCategory) {
+        selectedBudgetKey = paramCategory;
+    }
+
     renderBudgets();
+
+    if (selectedBudgetKey) {
+        openBudgetDrilldown(selectedBudgetKey, false);
+    }
 });
 
 // =============================================
-//  UI
+//  BUDGET CONFIG UI (CATEGORIES + SUBCATEGORIES)
 // =============================================
 
 function renderBudgetInputs() {
     const container = document.getElementById("categoryBudgetInputs");
     container.innerHTML = "";
 
+    const subMap = FS.getSubcategoriesMap();
+
     categories.forEach(cat => {
         const val = budgets.categories[cat] || "";
         const div = document.createElement("div");
         div.className = "budget-row";
+        const color = FS.getCategoryColor(cat);
         div.innerHTML = `
-            <span style="font-size: 14px; font-weight: 500;">${cat}</span>
-            <input type="number" class="cat-budget-input" data-cat="${cat}" placeholder="₹0" value="${val}" oninput="validateBudgets()">
+            <span style="font-size: 14px; font-weight: 600; display:flex; align-items:center; gap:7px;">
+                <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:${color};"></span>
+                ${FS.escapeHtml(cat)}
+            </span>
+            <input type="number" class="cat-budget-input" data-cat="${FS.escapeHtml(cat)}" placeholder="₹0" value="${val}" oninput="validateBudgets()">
         `;
         container.appendChild(div);
+
+        // Render subcategory inputs under this category
+        const subs = subMap[cat] || [];
+        subs.forEach(sub => {
+            const subKey = FS.makeSubcategoryBudgetKey(cat, sub);
+            const subVal = (budgets.subcategories && budgets.subcategories[subKey]) || "";
+            const subDiv = document.createElement("div");
+            subDiv.className = "budget-subcat-row";
+            subDiv.innerHTML = `
+                <span style="font-size: 13px; color: var(--text-secondary);">↳ <span class="subcat-badge" style="margin-left: 2px;">${FS.escapeHtml(sub)}</span></span>
+                <input type="number" class="subcat-budget-input" data-cat="${FS.escapeHtml(cat)}" data-sub="${FS.escapeHtml(sub)}" data-subkey="${FS.escapeHtml(subKey)}" placeholder="₹0" value="${subVal}" oninput="validateBudgets()">
+            `;
+            container.appendChild(subDiv);
+        });
     });
+
     validateBudgets();
 }
 
-function validateBudgets() {
-    const overall = parseFloat(document.getElementById("overallLimit").value) || 0;
-    let totalSet = 0;
-    
+function handleBudgetAddSubcategory() {
+    const catSelect = document.getElementById("budgetNewSubcatCategory");
+    const nameInput = document.getElementById("budgetNewSubcatName");
+    if (!catSelect || !nameInput) return;
+
+    const cat = catSelect.value;
+    const name = nameInput.value.trim();
+    const res = FS.addSubcategory(cat, name);
+
+    if (!res.ok) {
+        showToast(res.error || "Could not add subcategory.");
+        return;
+    }
+
+    // Preserve currently typed values before re-rendering inputs
+    const draft = readDraftBudgetInputs();
+    budgets.overallLimit = draft.overallLimit;
+    budgets.categories = draft.categories;
+    budgets.subcategories = draft.subcategories;
+
+    nameInput.value = "";
+    renderBudgetInputs();
+    showToast(`✅ Added subcategory "${res.name}" under ${cat} — you can now set its budget!`);
+}
+
+function readDraftBudgetInputs() {
+    const overallLimit = parseFloat(document.getElementById("overallLimit").value) || 0;
+    const newCats = {};
+    const newSubs = {};
+
     document.querySelectorAll(".cat-budget-input").forEach(input => {
-        totalSet += parseFloat(input.value) || 0;
+        const val = parseFloat(input.value);
+        if (val > 0) {
+            newCats[input.dataset.cat] = val;
+        }
     });
 
+    document.querySelectorAll(".subcat-budget-input").forEach(input => {
+        const val = parseFloat(input.value);
+        if (val > 0) {
+            newSubs[input.dataset.subkey] = val;
+        }
+    });
+
+    return { overallLimit, categories: newCats, subcategories: newSubs };
+}
+
+function validateBudgets() {
+    const draft = readDraftBudgetInputs();
+    const overall = draft.overallLimit;
+
+    // Check if any subcategory sum exceeds its budgeted parent category
+    const parentSubSums = {};
+    for (const [subKey, val] of Object.entries(draft.subcategories)) {
+        const parsed = FS.parseSubcategoryBudgetKey(subKey);
+        if (!parsed) continue;
+        parentSubSums[parsed.category] = (parentSubSums[parsed.category] || 0) + val;
+    }
+
+    const parentViolations = [];
+    for (const [cat, subSum] of Object.entries(parentSubSums)) {
+        const parentLimit = draft.categories[cat] || 0;
+        if (parentLimit > 0 && subSum > parentLimit) {
+            parentViolations.push(`${cat} (subcategories ₹${subSum.toLocaleString()} > ₹${parentLimit.toLocaleString()})`);
+        }
+    }
+
+    const totalAllocated = FS.computeTotalAllocatedBudget(draft);
+
     const totalEl = document.getElementById("totalSetBudget");
-    totalEl.textContent = `₹${totalSet.toLocaleString()}`;
+    totalEl.textContent = `₹${totalAllocated.toLocaleString()}`;
+
+    const unallocated = overall - totalAllocated;
+    const unallocEl = document.getElementById("remainingUnallocated");
+    if (unallocEl) {
+        unallocEl.textContent = unallocated >= 0
+            ? `₹${unallocated.toLocaleString()}`
+            : `-₹${Math.abs(unallocated).toLocaleString()}`;
+        unallocEl.style.color = unallocated < 0 ? "var(--red)" : (unallocated === 0 ? "var(--yellow)" : "var(--green)");
+    }
 
     const warning = document.getElementById("budgetWarning");
-    if (totalSet > overall) {
+    if (totalAllocated > overall) {
         totalEl.style.color = "var(--red)";
         warning.style.display = "block";
     } else {
         totalEl.style.color = "var(--green)";
         warning.style.display = "none";
     }
+
+    const subWarning = document.getElementById("subcatBudgetWarning");
+    if (subWarning) {
+        if (parentViolations.length > 0) {
+            subWarning.textContent = `⚠️ Subcategory budgets exceed parent limit: ${parentViolations.join(", ")}`;
+            subWarning.style.display = "block";
+        } else {
+            subWarning.style.display = "none";
+        }
+    }
+
+    return {
+        valid: totalAllocated <= overall && parentViolations.length === 0,
+        parentViolations,
+        totalAllocated,
+        draft
+    };
 }
 
 function saveBudgets() {
-    const overall = parseFloat(document.getElementById("overallLimit").value) || 0;
-    let totalSet = 0;
-    const newCats = {};
+    const check = validateBudgets();
 
-    document.querySelectorAll(".cat-budget-input").forEach(input => {
-        const val = parseFloat(input.value);
-        if (val > 0) {
-            newCats[input.dataset.cat] = val;
-            totalSet += val;
-        }
-    });
-
-    if (totalSet > overall) {
-        showToast("Cannot save: Total category budgets exceed overall limit!");
+    if (check.parentViolations.length > 0) {
+        showToast("Cannot save: Subcategory budgets exceed their parent category limit!");
         return;
     }
 
-    budgets.overallLimit = overall;
-    budgets.categories = newCats;
-    localStorage.setItem(BUDGET_KEY, JSON.stringify(budgets));
-    
+    if (check.totalAllocated > check.draft.overallLimit) {
+        showToast("Cannot save: Total budgets exceed overall limit!");
+        return;
+    }
+
+    budgets.overallLimit = check.draft.overallLimit;
+    budgets.categories = check.draft.categories;
+    budgets.subcategories = check.draft.subcategories;
+    FS.saveBudgetsData(budgets);
+
     showToast("Budgets saved successfully!");
     renderBudgets();
 }
 
+// =============================================
+//  BUDGET PROGRESS BARS (CLICKABLE)
+// =============================================
+
+function getSelectedMonthExpenses() {
+    const monthVal = document.getElementById("monthSelect").value;
+    if (!monthVal) return { monthVal: "", year: 0, month: 0, expenses: [] };
+    const [yyyy, mm] = monthVal.split('-');
+    const year = parseInt(yyyy, 10);
+    const month = parseInt(mm, 10);
+    const expenses = allExpenses.filter(e => e.month === month && e.year === year);
+    return { monthVal, year, month, expenses };
+}
+
 function renderBudgets() {
-    const monthVal = document.getElementById("monthSelect").value; // "YYYY-MM"
+    const { monthVal, year, month, expenses: monthlyExp } = getSelectedMonthExpenses();
     if (!monthVal) return;
 
-    const [yyyy, mm] = monthVal.split('-');
-    const year = parseInt(yyyy);
-    const month = parseInt(mm);
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    document.getElementById("currentMonthLabel").textContent = `${monthNames[month - 1]} ${year}`;
 
-    const monthNames = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-    document.getElementById("currentMonthLabel").textContent = `${monthNames[month-1]} ${year}`;
+    const catLimits = budgets.categories || {};
+    const subLimits = budgets.subcategories || {};
 
-    // Filter expenses
-    const monthlyExp = allExpenses.filter(e => e.month === month && e.year === year);
-    
     const catSpent = {};
+    const subSpent = {};
     let totalSpent = 0;
+    let othersSpent = 0;
+
     monthlyExp.forEach(e => {
         catSpent[e.category] = (catSpent[e.category] || 0) + e.amount;
         totalSpent += e.amount;
+
+        const subKey = e.subcategory ? FS.makeSubcategoryBudgetKey(e.category, e.subcategory) : null;
+        if (subKey) {
+            subSpent[subKey] = (subSpent[subKey] || 0) + e.amount;
+        }
+
+        const coveredByCat = catLimits[e.category] > 0;
+        const coveredBySub = subKey && subLimits[subKey] > 0;
+        if (!coveredByCat && !coveredBySub) {
+            othersSpent += e.amount;
+        }
     });
 
     const container = document.getElementById("budgetProgressContainer");
     container.innerHTML = "";
 
-    let totalBudgeted = 0;
+    // 1. Render Overall
+    container.appendChild(createProgressHTML("Overall (Max Limit)", "Overall", totalSpent, budgets.overallLimit, "var(--accent-1)", false));
 
-    // Render Overall
-    container.appendChild(createProgressHTML("Overall (Max Limit)", totalSpent, budgets.overallLimit, "var(--accent-1)"));
-
-    // Render individual budgeted categories
-    const sortedCats = Object.keys(budgets.categories).sort((a,b) => budgets.categories[b] - budgets.categories[a]);
-    
-    sortedCats.forEach(cat => {
-        const limit = budgets.categories[cat];
-        totalBudgeted += limit;
-        const spent = catSpent[cat] || 0;
-        const color = categoryColors[cat] || "#fff";
-        container.appendChild(createProgressHTML(cat, spent, limit, color));
+    // Group budgeted subcategories by parent category
+    const subsByParent = {};
+    Object.keys(subLimits).forEach(subKey => {
+        if (!(subLimits[subKey] > 0)) return;
+        const parsed = FS.parseSubcategoryBudgetKey(subKey);
+        if (!parsed) return;
+        if (!subsByParent[parsed.category]) subsByParent[parsed.category] = [];
+        subsByParent[parsed.category].push({ subKey, sub: parsed.subcategory, limit: subLimits[subKey] });
     });
 
-    // Calculate Others / Extras
-    const othersLimit = budgets.overallLimit - totalBudgeted;
-    let othersSpent = 0;
-    
-    for (const cat in catSpent) {
-        if (!budgets.categories[cat]) {
-            othersSpent += catSpent[cat];
-        }
-    }
+    // 2. Render budgeted parent categories (+ their nested budgeted subcategories)
+    const sortedCats = Object.keys(catLimits)
+        .filter(c => catLimits[c] > 0)
+        .sort((a, b) => catLimits[b] - catLimits[a]);
 
-    container.appendChild(createProgressHTML("Others / Extras", othersSpent, othersLimit, categoryColors["Others"]));
+    const renderedSubKeys = new Set();
+
+    sortedCats.forEach(cat => {
+        const limit = catLimits[cat];
+        const spent = catSpent[cat] || 0;
+        const color = categoryColors[cat] || "#fff";
+        container.appendChild(createProgressHTML(cat, cat, spent, limit, color, false));
+
+        // Nested budgeted subcategories under this parent
+        const childSubs = (subsByParent[cat] || []).sort((a, b) => b.limit - a.limit);
+        childSubs.forEach(({ subKey, sub, limit: sLimit }) => {
+            renderedSubKeys.add(subKey);
+            const sSpent = subSpent[subKey] || 0;
+            container.appendChild(createProgressHTML(`${cat} › ${sub}`, subKey, sSpent, sLimit, color, true));
+        });
+    });
+
+    // 3. Render standalone budgeted subcategories (whose parent category is NOT budgeted)
+    const standaloneSubs = Object.keys(subLimits)
+        .filter(k => subLimits[k] > 0 && !renderedSubKeys.has(k))
+        .sort((a, b) => subLimits[b] - subLimits[a]);
+
+    standaloneSubs.forEach(subKey => {
+        const parsed = FS.parseSubcategoryBudgetKey(subKey);
+        if (!parsed) return;
+        const color = categoryColors[parsed.category] || "#667eea";
+        const sLimit = subLimits[subKey];
+        const sSpent = subSpent[subKey] || 0;
+        container.appendChild(createProgressHTML(`${parsed.category} › ${parsed.subcategory}`, subKey, sSpent, sLimit, color, false, true));
+    });
+
+    // 4. Render Others / Extras
+    const totalAllocated = FS.computeTotalAllocatedBudget(budgets);
+    const othersLimit = Math.max(budgets.overallLimit - totalAllocated, 0);
+    container.appendChild(createProgressHTML("Others / Extras", "Others / Extras", othersSpent, othersLimit, categoryColors["Others"], false));
+
+    // Refresh drill-down table if one is currently open
+    if (selectedBudgetKey) {
+        openBudgetDrilldown(selectedBudgetKey, false);
+    }
 }
 
-function createProgressHTML(label, spent, limit, baseColor) {
+function createProgressHTML(displayLabel, budgetKey, spent, limit, baseColor, isNestedSubcat = false, isStandaloneSubcat = false) {
     const div = document.createElement("div");
-    div.className = "budget-item";
+    div.className = "budget-item"
+        + (isNestedSubcat ? " budget-item-subcat" : "")
+        + (selectedBudgetKey === budgetKey ? " budget-item-active" : "");
+    div.dataset.budgetCategory = budgetKey;
+    div.setAttribute("role", "button");
+    div.setAttribute("tabindex", "0");
+    div.onclick = () => openBudgetDrilldown(budgetKey, true);
+    div.onkeydown = (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            openBudgetDrilldown(budgetKey, true);
+        }
+    };
 
-    const percent = limit > 0 ? Math.min((spent / limit) * 100, 100) : (spent > 0 ? 100 : 0);
-    
+    const rawPercent = limit > 0 ? (spent / limit) * 100 : (spent > 0 ? 100 : 0);
+    const barPercent = Math.min(rawPercent, 100);
+    const remaining = limit - spent;
+
     let barColor = baseColor;
-    if (percent > 90) barColor = "var(--red)";
-    else if (percent > 75) barColor = "var(--yellow)";
+    if (rawPercent > 90 || remaining < 0) barColor = "var(--red)";
+    else if (rawPercent > 75) barColor = "var(--yellow)";
 
-    const overLimit = spent > limit && limit > 0;
-    const overText = overLimit ? `<span style="color:var(--red); font-size:11px; margin-left: 8px;">(Exceeded by ₹${(spent - limit).toLocaleString()})</span>` : "";
+    let remainingClass = "remaining-ok";
+    let remainingBadgeText = `Remaining: ₹${remaining.toLocaleString()}`;
+    let bottomRightText = `<span style="color: var(--green); font-weight: 600;">₹${remaining.toLocaleString()} remaining</span>`;
+
+    if (remaining < 0) {
+        remainingClass = "remaining-over";
+        remainingBadgeText = `Remaining: -₹${Math.abs(remaining).toLocaleString()}`;
+        bottomRightText = `<span style="color: var(--red); font-weight: 600;">Exceeded by ₹${Math.abs(remaining).toLocaleString()}</span>`;
+    } else if (rawPercent > 75 || remaining === 0) {
+        remainingClass = "remaining-warn";
+        bottomRightText = `<span style="color: var(--yellow); font-weight: 600;">₹${remaining.toLocaleString()} remaining</span>`;
+    }
+
+    const subTag = (isNestedSubcat || isStandaloneSubcat)
+        ? `<span class="subcat-badge" style="margin-left: 4px; font-size: 10px;">Subcategory</span>`
+        : "";
 
     div.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
             <span style="font-weight:600; font-size:14px; display:flex; align-items:center; gap:8px;">
                 <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:${baseColor};"></span>
-                ${label} ${overText}
+                ${isNestedSubcat ? '↳ ' : ''}${FS.escapeHtml(displayLabel)} ${subTag}
             </span>
-            <span style="font-size:14px;"><strong>₹${spent.toLocaleString()}</strong> / ₹${limit.toLocaleString()}</span>
+            <div class="budget-metrics-row">
+                <span class="budget-remaining-pill ${remainingClass}">${remainingBadgeText}</span>
+                <span style="font-size:14px;"><strong>₹${spent.toLocaleString()}</strong> / ₹${limit.toLocaleString()} <span class="budget-click-hint">View →</span></span>
+            </div>
         </div>
         <div class="progress-container">
-            <div class="progress-bar" style="width: ${percent}%; background: ${barColor};"></div>
+            <div class="progress-bar" style="width: ${barPercent}%; background: ${barColor};"></div>
         </div>
         <div class="progress-text">
-            <span>${percent.toFixed(1)}% Used</span>
-            <span>₹${Math.max(limit - spent, 0).toLocaleString()} left</span>
+            <span>${rawPercent.toFixed(1)}% Used</span>
+            ${bottomRightText}
         </div>
     `;
     return div;
 }
 
 // =============================================
+//  BUDGET DRILL-DOWN TABLE (DESC DATE, FILTERS, SORTING, TOTAL)
+// =============================================
+
+function openBudgetDrilldown(budgetKey, shouldScroll = true) {
+    selectedBudgetKey = budgetKey;
+
+    document.querySelectorAll(".budget-item").forEach(el => {
+        if (el.dataset.budgetCategory === budgetKey) {
+            el.classList.add("budget-item-active");
+        } else {
+            el.classList.remove("budget-item-active");
+        }
+    });
+
+    const { monthVal, expenses: monthlyExp } = getSelectedMonthExpenses();
+    const section = document.getElementById("budgetDrilldownSection");
+    const titleEl = document.getElementById("budgetDrilldownTitle");
+    const subtitleEl = document.getElementById("budgetDrilldownSubtitle");
+
+    const catLimits = budgets.categories || {};
+    const subLimits = budgets.subcategories || {};
+    const parsedSub = FS.parseSubcategoryBudgetKey(budgetKey);
+
+    let matching = [];
+    let limit = 0;
+
+    if (budgetKey === "Overall") {
+        matching = monthlyExp;
+        limit = budgets.overallLimit || 0;
+    } else if (budgetKey === "Others / Extras") {
+        matching = monthlyExp.filter(e => {
+            const sk = e.subcategory ? FS.makeSubcategoryBudgetKey(e.category, e.subcategory) : null;
+            return !(catLimits[e.category] > 0) && !(sk && subLimits[sk] > 0);
+        });
+        const totalAllocated = FS.computeTotalAllocatedBudget(budgets);
+        limit = Math.max((budgets.overallLimit || 0) - totalAllocated, 0);
+    } else if (parsedSub) {
+        matching = monthlyExp.filter(e =>
+            e.category === parsedSub.category && e.subcategory === parsedSub.subcategory
+        );
+        limit = subLimits[budgetKey] || 0;
+    } else {
+        matching = monthlyExp.filter(e => e.category === budgetKey);
+        limit = catLimits[budgetKey] || 0;
+    }
+
+    const totalSpent = matching.reduce((s, e) => s + e.amount, 0);
+    const remaining = limit - totalSpent;
+    const remText = limit > 0
+        ? (remaining < 0
+            ? ` · Exceeded by ₹${Math.abs(remaining).toLocaleString()} (Remaining: -₹${Math.abs(remaining).toLocaleString()})`
+            : ` · Remaining: ₹${remaining.toLocaleString()}`)
+        : "";
+
+    if (titleEl) {
+        titleEl.textContent = `🧾 ${budgetKey} Expenses (${monthVal})`;
+    }
+    if (subtitleEl) {
+        subtitleEl.textContent = `${matching.length} transaction${matching.length === 1 ? "" : "s"} · Spent ₹${totalSpent.toLocaleString()} / Budget ₹${limit.toLocaleString()}${remText}`;
+    }
+
+    const rows = matching.map(e => ({
+        dateNum: FS.getExpenseDateNum(e),
+        dateStr: e.dateStr,
+        label: e.label,
+        category: e.category,
+        subcategory: e.subcategory || '—',
+        hasSubcategory: Boolean(e.subcategory),
+        amount: e.amount
+    }));
+
+    const dropdownFilters = [];
+    if (budgetKey === "Overall" || budgetKey === "Others / Extras") {
+        const cats = Array.from(new Set(rows.map(r => r.category))).sort();
+        if (cats.length > 0) {
+            dropdownFilters.push({ key: 'category', label: 'All Categories', options: cats });
+        }
+    }
+
+    if (!parsedSub) {
+        const subs = Array.from(new Set(rows.map(r => r.subcategory))).sort((a, b) => {
+            if (a === '—') return 1;
+            if (b === '—') return -1;
+            return a.localeCompare(b);
+        });
+        if (subs.some(s => s !== '—')) {
+            dropdownFilters.push({
+                key: 'subcategory',
+                label: 'All Subcategories',
+                options: subs.map(s => ({ value: s, label: s === '—' ? 'No Subcategory' : s }))
+            });
+        }
+    }
+
+    SmartTable.create({
+        id: 'budgetDrilldownTable',
+        containerId: 'budgetDrilldownTable',
+        rows,
+        pageSize: 10,
+        searchable: true,
+        searchPlaceholder: `Search ${budgetKey} expenses by description, date, amount...`,
+        searchFields: r => `${r.dateStr} ${r.label} ${r.category} ${r.subcategory} ${r.amount}`,
+        dropdownFilters,
+        defaultSort: { key: 'dateNum', dir: 'desc' },
+        emptyMessage: `No expenses recorded for "${budgetKey}" in ${monthVal}.`,
+        columns: [
+            {
+                key: 'dateNum',
+                label: 'Date',
+                sortType: 'number',
+                render: r => `<span class="table-date-badge">${FS.escapeHtml(r.dateStr)}</span>`
+            },
+            {
+                key: 'label',
+                label: 'Description',
+                sortType: 'string',
+                render: r => `<span style="font-weight: 500;">${FS.escapeHtml(r.label)}</span>`
+            },
+            {
+                key: 'category',
+                label: 'Category',
+                sortType: 'string',
+                render: r => {
+                    const color = FS.getCategoryColor(r.category);
+                    return `<span class="cat-badge" style="background:${color}18;color:${color};">${FS.escapeHtml(r.category)}</span>`;
+                }
+            },
+            {
+                key: 'subcategory',
+                label: 'Subcategory',
+                sortType: 'string',
+                render: r => r.hasSubcategory
+                    ? `<span class="subcat-badge">${FS.escapeHtml(r.subcategory)}</span>`
+                    : `<span style="color:var(--text-muted);">—</span>`
+            },
+            {
+                key: 'amount',
+                label: 'Amount',
+                sortType: 'number',
+                tdClass: 'table-amount',
+                footer: 'sum',
+                formatFooter: v => `₹${v.toLocaleString()}`,
+                render: r => `₹${r.amount.toLocaleString()}`
+            }
+        ]
+    });
+
+    section.style.display = "block";
+    if (shouldScroll) {
+        setTimeout(() => {
+            section.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 50);
+    }
+}
+
+function closeBudgetDrilldown() {
+    selectedBudgetKey = null;
+    document.querySelectorAll(".budget-item").forEach(el => el.classList.remove("budget-item-active"));
+    const section = document.getElementById("budgetDrilldownSection");
+    if (section) section.style.display = "none";
+}
+
+// =============================================
 //  TOAST
 // =============================================
 function showToast(message) {
-    const toast = document.getElementById("toast");
-    if (!toast) return;
-    toast.textContent = message;
-    toast.classList.add("visible");
-    setTimeout(() => {
-        toast.classList.remove("visible");
-    }, 3000);
+    FS.showToast(message);
 }

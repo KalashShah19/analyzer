@@ -29,9 +29,19 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-bottom: 15px;
+            margin-bottom: 12px;
         }
-        .budget-row input {
+        .budget-subcat-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            padding-left: 18px;
+            border-left: 2px solid rgba(102, 126, 234, 0.35);
+            margin-left: 6px;
+        }
+        .budget-row input,
+        .budget-subcat-row input {
             background: rgba(0,0,0,0.3);
             border: 1px solid rgba(255,255,255,0.1);
             color: #fff;
@@ -40,6 +50,42 @@
             width: 100px;
             text-align: right;
             font-family: var(--font);
+        }
+        .budget-subcat-row input {
+            padding: 6px 10px;
+            font-size: 13px;
+            border-color: rgba(102, 126, 234, 0.28);
+        }
+        .budget-item-subcat {
+            margin-left: 22px;
+            border-left: 3px solid rgba(102, 126, 234, 0.55);
+        }
+        .budget-quick-add-sub {
+            margin-top: 14px;
+            padding-top: 14px;
+            border-top: 1px solid rgba(255,255,255,0.06);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .budget-quick-add-sub-row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .budget-quick-add-sub-row select,
+        .budget-quick-add-sub-row input {
+            background: rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.12);
+            color: #fff;
+            padding: 7px 10px;
+            border-radius: 6px;
+            font-family: var(--font);
+            font-size: 13px;
+        }
+        .budget-quick-add-sub-row input {
+            flex: 1;
+            min-width: 120px;
         }
         .progress-container {
             width: 100%;
@@ -63,14 +109,69 @@
             margin-top: 5px;
         }
         .budget-item {
-            margin-bottom: 24px;
-            padding-bottom: 20px;
-            border-bottom: 1px solid rgba(255,255,255,0.05);
+            margin-bottom: 16px;
+            padding: 14px 16px;
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: var(--radius-sm);
+            background: rgba(255,255,255,0.02);
+            cursor: pointer;
+            transition: var(--transition);
+        }
+        .budget-item:hover {
+            background: rgba(102, 126, 234, 0.08);
+            border-color: rgba(102, 126, 234, 0.35);
+            transform: translateY(-1px);
+        }
+        .budget-item.budget-item-active {
+            background: rgba(102, 126, 234, 0.14);
+            border-color: var(--accent-1);
+            box-shadow: 0 0 16px rgba(102, 126, 234, 0.2);
         }
         .budget-item:last-child {
-            border-bottom: none;
             margin-bottom: 0;
-            padding-bottom: 0;
+        }
+        .budget-click-hint {
+            font-size: 11px;
+            color: var(--accent-1);
+            opacity: 0.8;
+            margin-left: 8px;
+        }
+        .budget-remaining-pill {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 14px;
+            font-size: 12px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .budget-remaining-pill.remaining-ok {
+            background: rgba(78, 203, 113, 0.14);
+            color: var(--green);
+            border: 1px solid rgba(78, 203, 113, 0.3);
+        }
+        .budget-remaining-pill.remaining-warn {
+            background: rgba(254, 202, 87, 0.14);
+            color: var(--yellow);
+            border: 1px solid rgba(254, 202, 87, 0.35);
+        }
+        .budget-remaining-pill.remaining-over {
+            background: rgba(255, 107, 107, 0.16);
+            color: var(--red);
+            border: 1px solid rgba(255, 107, 107, 0.4);
+        }
+        .budget-metrics-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .drilldown-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 16px;
         }
         .overall-limit {
             font-size: 1.5rem;
@@ -112,6 +213,7 @@
                 <a href="index.html" class="nav-link"><span class="nav-icon">📊</span><span class="nav-text">Analyzer</span></a>
                 <a href="cat.html" class="nav-link"><span class="nav-icon">🏷️</span><span class="nav-text">Categories</span></a>
                 <a href="reports.html" class="nav-link"><span class="nav-icon">📈</span><span class="nav-text">Reports</span></a>
+                <a href="compare.html" class="nav-link"><span class="nav-icon">⚖️</span><span class="nav-text">Compare</span></a>
                 <a href="budget.html" class="nav-link active"><span class="nav-icon">💰</span><span class="nav-text">Budgets</span></a>
                 <a href="exp.html" class="nav-link"><span class="nav-icon">➕</span><span class="nav-text">Add</span></a>
             </div>
@@ -132,7 +234,7 @@
             <div class="budget-card">
                 <h3>⚙️ Set Budgets</h3>
                 <p style="font-size:13px; color:var(--text-muted); margin-bottom: 20px;">
-                    Set your max overall limit and distribute it among categories. Unbudgeted categories fall under "Others/Extras".
+                    Set your max overall limit and distribute it across categories and subcategories. Subcategory budgets inside a budgeted parent act as sub-limits; standalone subcategory budgets count toward the overall limit.
                 </p>
                 
                 <div class="limit-input-group">
@@ -144,28 +246,59 @@
                     <!-- Populated via JS -->
                 </div>
 
+                <!-- Quick Add Subcategory for Budgeting -->
+                <div class="budget-quick-add-sub">
+                    <span style="font-size: 12px; color: var(--text-secondary); font-weight: 600;">🧩 Add a Subcategory to Budget:</span>
+                    <div class="budget-quick-add-sub-row">
+                        <select id="budgetNewSubcatCategory"></select>
+                        <input type="text" id="budgetNewSubcatName" placeholder="Subcategory name..." onkeydown="if(event.key==='Enter'){event.preventDefault();handleBudgetAddSubcategory();}">
+                        <button type="button" class="btn-secondary" style="padding: 7px 12px; font-size: 12px;" onclick="handleBudgetAddSubcategory()">➕ Add</button>
+                    </div>
+                </div>
+
                 <div id="budgetWarning" class="total-warning">
                     ⚠️ Total category budgets exceed the overall limit!
                 </div>
+                <div id="subcatBudgetWarning" class="total-warning"></div>
 
-                <div style="margin-top: 20px; display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 14px;">Total Set: <strong id="totalSetBudget" style="color: var(--green);">₹0</strong></span>
-                    <button class="btn-primary" style="padding: 10px 20px; font-size:14px;" onclick="saveBudgets()">Save Budgets</button>
+                <div style="margin-top: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                    <div style="display: flex; flex-direction: column; gap: 4px; font-size: 13.5px;">
+                        <span>Total Set: <strong id="totalSetBudget" style="color: var(--green);">₹0</strong></span>
+                        <span style="color: var(--text-secondary);">Remaining to Allocate: <strong id="remainingUnallocated" style="color: var(--accent-1);">₹17,000</strong></span>
+                    </div>
+                    <button class="btn-primary" style="flex: 0 0 auto; padding: 10px 20px; font-size:14px;" onclick="saveBudgets()">Save Budgets</button>
                 </div>
             </div>
 
             <!-- Tracking Dashboard -->
             <div class="budget-card">
                 <h3>📊 Monthly Progress (<span id="currentMonthLabel"></span>)</h3>
-                <div style="margin-top: 20px;" id="budgetProgressContainer">
+                <p style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">
+                    💡 Click any budget bar below to inspect its expenses in descending date order.
+                </p>
+                <div style="margin-top: 16px;" id="budgetProgressContainer">
                     <!-- Populated via JS -->
                 </div>
             </div>
         </div>
+
+        <!-- Drill-down Category Expenses Table -->
+        <section class="card table-card" id="budgetDrilldownSection" style="display: none; margin-top: 24px;">
+            <div class="drilldown-header">
+                <div>
+                    <h3 id="budgetDrilldownTitle" style="margin-bottom: 4px;">🧾 Category Expenses</h3>
+                    <p id="budgetDrilldownSubtitle" style="font-size: 13px; color: var(--text-muted);"></p>
+                </div>
+                <button type="button" class="filter-btn filter-btn-clear" onclick="closeBudgetDrilldown()">✕ Close</button>
+            </div>
+            <div id="budgetDrilldownTable"></div>
+        </section>
     </div>
     
     <div class="toast" id="toast"></div>
 
-    <script src="js/budget.js"></script>
+    <script src="js/shared.js?v=4"></script>
+    <script src="js/table.js?v=4"></script>
+    <script src="js/budget.js?v=4"></script>
 </body>
 </html>
